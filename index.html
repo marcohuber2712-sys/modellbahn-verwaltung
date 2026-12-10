@@ -57,9 +57,9 @@ body::before, body::after { content: none !important; display: none !important; 
 <select id="manufacturer" onchange="render()"><option value="">Alle Hersteller</option><option>Roco</option><option>Märklin</option><option>Piko</option><option>Liliput</option></select>
 <select id="location" onchange="render()"><option value="">Alle Standorte</option></select>
 <select id="categoryFilter" onchange="render()"><option value="">Alle Kategorien</option></select>
-<button id="gridBtn" class="active" onclick="setView('grid')">Kacheln</button><button id="tableBtn" onclick="setView('table')">Tabelle</button>
+<button id="gridBtn" class="active" onclick="setView('grid')">Kacheln</button><button id="tableBtn" onclick="setView('table')">Tabelle</button><button onclick="toggleCategoryManager()">Kategorien verwalten</button>
 </div></div>
-<div id="gridView" class="grid"></div>
+<div id="categoryManager" class="panel hidden"><h2>Wagenkategorien verwalten</h2><p class="muted small">Lege eigene Kategorien an, die anschließend beim Hinzufügen und Bearbeiten von Wagen auswählbar sind.</p><div class="toolbar"><input id="newCategory" placeholder="Neue Kategorie, z. B. Gedeckter Güterwagen" onkeydown="if(event.key==='Enter'){event.preventDefault();addCategory()}"><button class="primary" onclick="addCategory()">Kategorie hinzufügen</button></div><div id="categoryList" class="actions" style="margin-top:12px"></div></div><div id="gridView" class="grid"></div>
 <div id="tableView" class="panel tablewrap hidden"><table><thead><tr><th>Bild</th><th>Kategorie / Bauart</th><th>Hersteller</th><th>Wagennummer</th><th>Bahngesellschaft</th><th>Standort</th><th>Aktion</th></tr></thead><tbody id="tableBody"></tbody></table></div>
 <div id="empty" class="panel muted hidden">Keine passenden Wagen gefunden.</div>
 </section>
@@ -70,7 +70,7 @@ body::before, body::after { content: none !important; display: none !important; 
 <section id="add" class="hidden">
 <div class="panel"><h2>Neuen Wagen erfassen</h2><form id="wagonForm" onsubmit="saveWagon(event)"><div class="formgrid">
 <div class="field"><label>Hersteller</label><select name="manufacturer" required><option value="">Bitte wählen</option><option>Roco</option><option>Märklin</option><option>Piko</option><option>Liliput</option><option>Trix</option></select></div>
-<div class="field"><label>Kategorie</label><select name="category" required><option>Personenwagen</option><option>Kesselwagen</option><option>Güterwagen</option><option>Containerwagen</option><option>Autotransportwagen</option><option>Spezialwagen</option></select></div>
+<div class="field"><label>Kategorie</label><select name="category" required><option>Personenwagen</option><option>Kesselwagen</option><option>Güterwagen</option><option>Containerwagen</option><option>Autotransportwagen</option><option>Spezialwagen</option></select><div style="display:flex;gap:8px;margin-top:8px;align-items:center"><input id="newCategoryInForm" type="text" placeholder="Neue Kategorie, z. B. Gedeckter Güterwagen" style="min-width:0;flex:1"><button type="button" class="ghost" onclick="addCategoryFromForm()">＋ Kategorie</button></div><span class="small muted">Neue Kategorien kannst du direkt hier hinzufügen.</span></div>
 <div class="field"><label>Bauart / Typ</label><input name="type" placeholder="z. B. BDüms" required></div>
 <div class="field"><label>Wagennummer</label><input name="number" placeholder="z. B. 51 80 …"></div>
 <div class="field"><label>Bahngesellschaft</label><input name="railway" placeholder="z. B. DB"></div>
@@ -138,12 +138,14 @@ let data;
 try {
  data=JSON.parse(localStorage.getItem("modellbahnWagenV2"))||JSON.parse(localStorage.getItem("modellbahnWagenV1"))||null;
 } catch(e) { data=null; }
-if(!data || !Array.isArray(data.wagons)) data={wagons:initial,boxes:["Kiste 1","Kiste 2","Kiste 3","Auf der Anlage"]};
+if(!data || !Array.isArray(data.wagons)) data={wagons:initial,boxes:["Kiste 1","Kiste 2","Kiste 3","Auf der Anlage"],categories:["Personenwagen","Kesselwagen","Güterwagen","Containerwagen","Autotransportwagen","Spezialwagen"]};
 else {
  if(!Array.isArray(data.boxes)) data.boxes=["Kiste 1","Kiste 2","Kiste 3","Auf der Anlage"];
+  if(!Array.isArray(data.categories)) data.categories=["Personenwagen","Kesselwagen","Güterwagen","Containerwagen","Autotransportwagen","Spezialwagen"];
  // Fehlende Startwagen ergänzen, ohne bereits vorhandene Exemplare zu überschreiben.
  initial.forEach(n=>{if(!data.wagons.some(w=>String(w.id)===String(n.id)))data.wagons.push(n)});
  data.wagons.forEach(w=>{w.category=w.category||"Personenwagen";delete w.article});
+  data.categories=[...new Set([...data.categories,...data.wagons.map(w=>w.category).filter(Boolean)])];
   data.wagons.forEach(w=>{if(!w.photo){let base=initial.find(x=>String(x.id)===String(w.id));if(base)w.photo=base.photo||""}});
  initial.forEach(w=>{if(w.location&&w.location!=="Auf der Anlage"&&!data.boxes.includes(w.location))data.boxes.push(w.location)});
  ["Kiste 1","Kiste 2","Kiste 3","Auf der Anlage"].forEach(x=>{if(!data.boxes.includes(x))data.boxes.push(x)});
@@ -179,7 +181,13 @@ function maybeShowBackupReminder(){
  }catch(e){}
 }
 function snoozeBackupReminder(){try{localStorage.setItem('modellbahnBackupSnooze',String(Date.now()+24*60*60*1000))}catch(e){}document.getElementById('backupReminder').classList.add('hidden')}
-function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function categories(){return [...new Set([...(data.categories||[]),...data.wagons.map(w=>w.category).filter(Boolean)])].sort((a,b)=>a.localeCompare(b,"de"))}
+ function refreshCategoryOptions(){const opts=categories().map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join("");const add=document.querySelector("#wagonForm select[name=category]");if(add){const old=add.value;add.innerHTML=opts;add.value=categories().includes(old)?old:categories()[0]||""}}
+ function toggleCategoryManager(){const el=document.getElementById("categoryManager");el.classList.toggle("hidden");renderCategoryList();if(!el.classList.contains("hidden"))document.getElementById("newCategory").focus()}
+ function renderCategoryList(){const el=document.getElementById("categoryList");if(el)el.innerHTML=categories().map(x=>`<span class="pill">${esc(x)}</span>`).join(" ")}
+ function addCategory(){const input=document.getElementById("newCategory"),name=input.value.trim();if(!name){alert("Bitte gib einen Kategorienamen ein.");return}if(categories().some(x=>x.toLocaleLowerCase("de")===name.toLocaleLowerCase("de"))){alert("Diese Kategorie gibt es bereits.");return}data.categories=data.categories||[];data.categories.push(name);persist();input.value="";refreshCategoryOptions();render();renderCategoryList();alert(`Kategorie „${name}“ wurde hinzugefügt.`)}
+ function addCategoryFromForm(){const input=document.getElementById("newCategoryInForm"),name=input.value.trim();if(!name){alert("Bitte gib einen Kategorienamen ein.");input.focus();return}if(categories().some(x=>x.toLocaleLowerCase("de")===name.toLocaleLowerCase("de"))){alert("Diese Kategorie gibt es bereits.");input.focus();return}data.categories=data.categories||[];data.categories.push(name);persist();refreshCategoryOptions();const select=document.querySelector("#wagonForm select[name=category]");if(select)select.value=name;input.value="";renderCategoryList()}
+ function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function locs(){return [...data.boxes.filter(x=>x!=="Auf der Anlage"),"Auf der Anlage"]}
 function populateLocations(){
  let add=document.getElementById("addLocation"),filter=document.getElementById("location");
@@ -197,7 +205,7 @@ function render(){
   mf.innerHTML='<option value="">Alle Hersteller</option>'+manufacturers.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join("");
   mf.value=manufacturers.includes(oldManufacturer)?oldManufacturer:"";
   const m=mf.value;
- const cats=[...new Set(data.wagons.map(w=>w.category||"Sonstige").filter(Boolean))].sort();
+ const cats=categories();
  const cf=document.getElementById("categoryFilter");const old=cf.value;cf.innerHTML='<option value="">Alle Kategorien</option>'+cats.map(x=>`<option>${esc(x)}</option>`).join("");cf.value=cats.includes(old)?old:"";
  const filtered=data.wagons.filter(w=>(!q||[w.category,w.type,w.number,w.manufacturer,w.railway,w.notes].join(" ").toLowerCase().includes(q))&&(!m||w.manufacturer===m)&&(!l||w.location===l)&&(!cf.value||(w.category||"Sonstige")===cf.value));
  document.getElementById("totalCount").textContent=data.wagons.length;
@@ -222,7 +230,7 @@ function addBox(){
 }
 function renameBox(old){let n=prompt("Neuer Name für "+old,old);if(!n||!n.trim()||n===old)return;n=n.trim();if(data.boxes.includes(n)||n==="Auf der Anlage"){alert("Name bereits vorhanden.");return}data.boxes=data.boxes.map(x=>x===old?n:x);data.wagons.forEach(w=>{if(w.location===old)w.location=n});persist();render()}
 function deleteBox(name){if(data.wagons.some(w=>w.location===name)){alert("Die Kiste enthält noch Wagen. Verschiebe sie zuerst.");return}if(confirm("Standort "+name+" löschen?")){data.boxes=data.boxes.filter(x=>x!==name);persist();render()}}
-function editWagon(id){let w=data.wagons.find(x=>x.id===id);let options=locs().map(x=>`<option ${x===w.location?"selected":""}>${esc(x)}</option>`).join("");document.getElementById("modalTitle").textContent="Wagen bearbeiten";document.getElementById("modalContent").innerHTML=`<form onsubmit="updateWagon(event,${id})"><div class="formgrid"><div class="field"><label>Hersteller</label><select name="manufacturer">${["Roco","Märklin","Piko","Liliput","Trix"].map(x=>`<option ${w.manufacturer===x?"selected":""}>${x}</option>`).join("")}</select></div><div class="field"><label>Kategorie</label><select name="category">${["Personenwagen","Kesselwagen","Rungenwagen","Schiebeplanwagen","Containerwagen","Güterwagen","Autotransportwagen","Spezialwagen"].map(x=>`<option ${((w.category||"Personenwagen")===x)?"selected":""}>${x}</option>`).join("")}</select></div><div class="field"><label>Bauart / Typ</label><input name="type" value="${esc(w.type)}" required></div><div class="field"><label>Wagennummer</label><input name="number" value="${esc(w.number)}"></div><div class="field"><label>Bahngesellschaft</label><input name="railway" value="${esc(w.railway)}"></div><div class="field"><label>Standort</label><select name="location">${options}</select></div><div class="field full"><label>Besonderheiten / Notizen</label><textarea name="notes" rows="2">${esc(w.notes)}</textarea></div><div class="field full"><label>Eigenes Foto ersetzen</label><input name="photo" type="file" accept="image/*"></div></div><div class="actions"><button class="primary">Änderungen speichern</button></div></form>`;document.getElementById("modal").classList.remove("hidden")}
+function editWagon(id){let w=data.wagons.find(x=>x.id===id);let options=locs().map(x=>`<option ${x===w.location?"selected":""}>${esc(x)}</option>`).join("");document.getElementById("modalTitle").textContent="Wagen bearbeiten";document.getElementById("modalContent").innerHTML=`<form onsubmit="updateWagon(event,${id})"><div class="formgrid"><div class="field"><label>Hersteller</label><select name="manufacturer">${["Roco","Märklin","Piko","Liliput","Trix"].map(x=>`<option ${w.manufacturer===x?"selected":""}>${x}</option>`).join("")}</select></div><div class="field"><label>Kategorie</label><select name="category">${categories().map(x=>`<option ${((w.category||"Personenwagen")===x)?"selected":""}>${esc(x)}</option>`).join("")}</select></div><div class="field"><label>Bauart / Typ</label><input name="type" value="${esc(w.type)}" required></div><div class="field"><label>Wagennummer</label><input name="number" value="${esc(w.number)}"></div><div class="field"><label>Bahngesellschaft</label><input name="railway" value="${esc(w.railway)}"></div><div class="field"><label>Standort</label><select name="location">${options}</select></div><div class="field full"><label>Besonderheiten / Notizen</label><textarea name="notes" rows="2">${esc(w.notes)}</textarea></div><div class="field full"><label>Eigenes Foto ersetzen</label><input name="photo" type="file" accept="image/*"></div></div><div class="actions"><button class="primary">Änderungen speichern</button></div></form>`;document.getElementById("modal").classList.remove("hidden")}
 async function updateWagon(e,id){e.preventDefault();let f=e.target,w=data.wagons.find(x=>x.id===id);Object.assign(w,{manufacturer:f.manufacturer.value,category:f.category.value,type:f.type.value,number:f.number.value,railway:f.railway.value,location:f.location.value,notes:f.notes.value});delete w.article;if(f.photo.files[0])w.photo=await readPhoto(f.photo.files[0]);persist();closeModal();render()}
 function closeModal(){document.getElementById("modal").classList.add("hidden")}
 function removeWagon(id){if(confirm("Diesen Wagen aus dem Bestand entfernen?")){data.wagons=data.wagons.filter(w=>w.id!==id);persist();render()}}
@@ -248,6 +256,6 @@ function exportData(){
  try{localStorage.setItem('modellbahnLastExternalBackup',String(Date.now()));localStorage.removeItem('modellbahnBackupSnooze')}catch(e){}
  const reminder=document.getElementById('backupReminder');if(reminder)reminder.classList.add('hidden');
 }
-function importData(e){let file=e.target.files[0];if(!file)return;let r=new FileReader();r.onload=()=>{try{let d=JSON.parse(r.result);if(!Array.isArray(d.wagons)||!Array.isArray(d.boxes))throw Error();data=d;persist();render();alert("Sicherung wurde geladen.")}catch(err){alert("Die Datei ist keine gültige Wagen-Sicherung.")}};r.readAsText(file);e.target.value=""}
-render();setView("grid");maybeShowBackupReminder();
+function importData(e){let file=e.target.files[0];if(!file)return;let r=new FileReader();r.onload=()=>{try{let d=JSON.parse(r.result);if(!Array.isArray(d.wagons)||!Array.isArray(d.boxes))throw Error();if(!Array.isArray(d.categories))d.categories=[];d.categories=[...new Set([...d.categories,...d.wagons.map(w=>w.category).filter(Boolean)])];data=d;persist();render();alert("Sicherung wurde geladen.")}catch(err){alert("Die Datei ist keine gültige Wagen-Sicherung.")}};r.readAsText(file);e.target.value=""}
+render();refreshCategoryOptions();setView("grid");maybeShowBackupReminder();
 </script></body></html>
