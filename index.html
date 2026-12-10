@@ -57,12 +57,12 @@ footer{color:var(--muted);font-size:11px;text-align:center;padding:20px}
 <div id="empty" class="panel muted hidden">Keine passenden Wagen gefunden.</div>
 </section>
 <section id="storage" class="hidden">
-<div class="panel"><h2>Standorte verwalten</h2><p class="muted small">Wagen können zwischen Kisten und der Anlage verschoben werden.</p><div class="toolbar"><input id="newBox" placeholder="Name der neuen Kiste, z. B. Kiste 2"><button class="primary" onclick="addBox()">Kiste anlegen</button></div></div>
+<div class="panel"><h2>Standorte verwalten</h2><p class="muted small">Lege hier jederzeit eigene Kisten an. Wagen können zwischen Kisten und der Anlage verschoben werden.</p><div class="toolbar"><input id="newBox" placeholder="Name der neuen Kiste, z. B. Kiste 2"><button class="primary" onclick="addBox()">Kiste anlegen</button></div></div>
 <div id="boxList" class="boxlist"></div>
 </section>
 <section id="add" class="hidden">
 <div class="panel"><h2>Neuen Wagen erfassen</h2><form id="wagonForm" onsubmit="saveWagon(event)"><div class="formgrid">
-<div class="field"><label>Hersteller</label><select name="manufacturer" required><option value="">Bitte wählen</option><option>Roco</option><option>Märklin</option><option>Piko</option><option>Liliput</option></select></div>
+<div class="field"><label>Hersteller</label><select name="manufacturer" required><option value="">Bitte wählen</option><option>Roco</option><option>Märklin</option><option>Piko</option><option>Liliput</option><option>Trix</option></select></div>
 <div class="field"><label>Kategorie</label><select name="category" required><option>Personenwagen</option><option>Kesselwagen</option><option>Güterwagen</option><option>Containerwagen</option><option>Autotransportwagen</option><option>Spezialwagen</option></select></div>
 <div class="field"><label>Bauart / Typ</label><input name="type" placeholder="z. B. BDüms" required></div>
 <div class="field"><label>Wagennummer</label><input name="number" placeholder="z. B. 51 80 …"></div>
@@ -131,15 +131,17 @@ let data;
 try {
  data=JSON.parse(localStorage.getItem("modellbahnWagenV2"))||JSON.parse(localStorage.getItem("modellbahnWagenV1"))||null;
 } catch(e) { data=null; }
-if(!data || !Array.isArray(data.wagons)) data={wagons:initial,boxes:["Kiste 1","Auf der Anlage"]};
+if(!data || !Array.isArray(data.wagons)) data={wagons:initial,boxes:["Kiste 1","Kiste 2","Kiste 3","Auf der Anlage"]};
 else {
- if(!Array.isArray(data.boxes)) data.boxes=["Kiste 1","Auf der Anlage"];
+ if(!Array.isArray(data.boxes)) data.boxes=["Kiste 1","Kiste 2","Kiste 3","Auf der Anlage"];
  // Fehlende Startwagen ergänzen, ohne bereits vorhandene Exemplare zu überschreiben.
  initial.forEach(n=>{if(!data.wagons.some(w=>String(w.id)===String(n.id)))data.wagons.push(n)});
  data.wagons.forEach(w=>{w.category=w.category||"Personenwagen";delete w.article});
  initial.forEach(w=>{if(w.location&&w.location!=="Auf der Anlage"&&!data.boxes.includes(w.location))data.boxes.push(w.location)});
- if(!data.boxes.includes("Auf der Anlage"))data.boxes.push("Auf der Anlage");
+ ["Kiste 1","Kiste 2","Kiste 3","Auf der Anlage"].forEach(x=>{if(!data.boxes.includes(x))data.boxes.push(x)});
 }
+// Änderungen an den vorhandenen Browserdaten direkt sichern.
+persist();
 let view="grid";
 function persist(){localStorage.setItem("modellbahnWagenV2",JSON.stringify(data))}
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
@@ -147,7 +149,12 @@ function locs(){return [...data.boxes.filter(x=>x!=="Auf der Anlage"),"Auf der A
 function populateLocations(){let opts=locs().map(x=>`<option>${esc(x)}</option>`).join("");document.getElementById("addLocation").innerHTML=opts;document.getElementById("location").innerHTML='<option value="">Alle Standorte</option>'+opts}
 function render(){
  populateLocations();
- const q=document.getElementById("search").value.toLowerCase(),m=document.getElementById("manufacturer").value,l=document.getElementById("location").value;
+ const q=document.getElementById("search").value.toLowerCase(),l=document.getElementById("location").value;
+  const mf=document.getElementById("manufacturer"),oldManufacturer=mf.value;
+  const manufacturers=[...new Set(data.wagons.map(w=>w.manufacturer).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"de"));
+  mf.innerHTML='<option value="">Alle Hersteller</option>'+manufacturers.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join("");
+  mf.value=manufacturers.includes(oldManufacturer)?oldManufacturer:"";
+  const m=mf.value;
  const cats=[...new Set(data.wagons.map(w=>w.category||"Sonstige").filter(Boolean))].sort();
  const cf=document.getElementById("categoryFilter");const old=cf.value;cf.innerHTML='<option value="">Alle Kategorien</option>'+cats.map(x=>`<option>${esc(x)}</option>`).join("");cf.value=cats.includes(old)?old:"";
  const filtered=data.wagons.filter(w=>(!q||[w.category,w.type,w.number,w.manufacturer,w.railway,w.notes].join(" ").toLowerCase().includes(q))&&(!m||w.manufacturer===m)&&(!l||w.location===l)&&(!cf.value||(w.category||"Sonstige")===cf.value));
