@@ -36,9 +36,14 @@ h2{font-size:18px;margin:0 0 12px}.muted{color:var(--muted)}.small{font-size:12p
 .modal{position:fixed;inset:0;background:#0d1b26a8;display:flex;align-items:center;justify-content:center;padding:16px;z-index:5}.dialog{width:min(650px,100%);max-height:92vh;overflow:auto;background:white;border-radius:17px;padding:20px;box-shadow:0 20px 70px #0004}.dialoghead{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
 footer{color:var(--muted);font-size:11px;text-align:center;padding:20px}
 @media(max-width:600px){.stats{gap:7px}.stat{padding:12px}.stat b{font-size:22px}.formgrid{grid-template-columns:1fr}.field.full{grid-column:auto}.head{align-items:flex-start}}
+#backupReminder{box-shadow:0 4px 16px #172b3b0d}
+/* Hintergrundbild sicher entfernen – auch auf der HTML-Seite und Pseudoelementen */
+html, body { background-color: #f3f5f7 !important; background-image: none !important; }
+body::before, body::after { content: none !important; display: none !important; background: none !important; }
 </style></head>
 <body>
 <header><div class="head"><div><h1>🚂 Meine Modellbahn</h1><div class="sub">Wagenkatalog & Bestandsverwaltung</div></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="ghost" onclick="exportData()">Daten sichern</button><button class="ghost" onclick="document.getElementById('importFile').click()">Sicherung laden</button><input id="importFile" type="file" accept=".json,application/json" hidden onchange="importData(event)"></div></div></header>
+<div id="backupReminder" class="panel hidden" style="max-width:1180px;margin:12px auto;padding:14px 18px;border:1px solid #d6a84b;background:#fff9e9"><div style="display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap"><div><b>🔔 Zeit für eine Sicherung</b><div class="small muted">Bitte lade eine Sicherungsdatei herunter und bewahre sie außerhalb dieses Geräts auf.</div></div><div style="display:flex;gap:8px"><button class="primary" onclick="exportData()">Jetzt sichern</button><button class="ghost" onclick="snoozeBackupReminder()">Später erinnern</button></div></div></div>
 <main>
 <section class="stats"><div class="stat"><b id="totalCount">3</b><span>Wagen insgesamt</span></div><div class="stat"><b id="boxCount">1</b><span>Kisten / Standorte</span></div><div class="stat"><b id="layoutCount">0</b><span>Auf der Anlage</span></div></section>
 <nav class="tabs">
@@ -152,9 +157,28 @@ function persist(){
   if(base&&saved.photo===base.photo)delete saved.photo;
   return saved;
  })};
- try{localStorage.setItem("modellbahnWagenV2",JSON.stringify(copy))}
+ try{localStorage.setItem("modellbahnWagenV2",JSON.stringify(copy)); saveAutomaticBackup(copy)}
  catch(err){alert("Der Browser-Speicher ist voll. Bitte zuerst über „Daten sichern“ eine Sicherungsdatei herunterladen.");throw err}
 }
+// Zusätzliche automatische Momentaufnahme in IndexedDB (separat vom normalen Seitenspeicher).
+// Sie bleibt auf diesem Browser/Gerät und ersetzt keine externe Sicherungsdatei.
+function saveAutomaticBackup(copy){
+ try{
+  if(!('indexedDB' in window))return;
+  const request=indexedDB.open('modellbahnBackupDB',1);
+  request.onupgradeneeded=()=>{if(!request.result.objectStoreNames.contains('snapshots'))request.result.createObjectStore('snapshots')};
+  request.onsuccess=()=>{const db=request.result;try{const tx=db.transaction('snapshots','readwrite');tx.objectStore('snapshots').put({savedAt:new Date().toISOString(),data:copy},'latest');tx.oncomplete=()=>db.close();tx.onerror=()=>db.close()}catch(e){db.close()}};
+ }catch(e){console.warn('Automatische Zusatzsicherung nicht verfügbar',e)}
+}
+function maybeShowBackupReminder(){
+ try{
+  const last=Number(localStorage.getItem('modellbahnLastExternalBackup')||0);
+  const snooze=Number(localStorage.getItem('modellbahnBackupSnooze')||0);
+  const due=Date.now()-last>7*24*60*60*1000;
+  if(due&&Date.now()>snooze)document.getElementById('backupReminder').classList.remove('hidden');
+ }catch(e){}
+}
+function snoozeBackupReminder(){try{localStorage.setItem('modellbahnBackupSnooze',String(Date.now()+24*60*60*1000))}catch(e){}document.getElementById('backupReminder').classList.add('hidden')}
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function locs(){return [...data.boxes.filter(x=>x!=="Auf der Anlage"),"Auf der Anlage"]}
 function populateLocations(){
@@ -217,7 +241,13 @@ function readPhoto(file){return new Promise((resolve,reject)=>{
  r.readAsDataURL(file);
 })}
 async function saveWagon(e){e.preventDefault();let f=e.target,photo=f.photo.files[0]?await readPhoto(f.photo.files[0]):"";data.wagons.push({id:Math.max(0,...data.wagons.map(w=>w.id))+1,manufacturer:f.manufacturer.value,category:f.category.value,type:f.type.value,number:f.number.value,railway:f.railway.value,location:f.location.value,notes:f.notes.value,photo});persist();f.reset();render();showTab("catalog",document.querySelector('[data-tab="catalog"]'))}
-function exportData(){let blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"}),a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="modellbahn-wagen-sicherung.json";a.click();URL.revokeObjectURL(a.href)}
+function exportData(){
+ let blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"}),a=document.createElement("a"),url=URL.createObjectURL(blob);
+ let d=new Date(),stamp=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
+ a.href=url;a.download=`modellbahn-wagen-sicherung-${stamp}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);
+ try{localStorage.setItem('modellbahnLastExternalBackup',String(Date.now()));localStorage.removeItem('modellbahnBackupSnooze')}catch(e){}
+ const reminder=document.getElementById('backupReminder');if(reminder)reminder.classList.add('hidden');
+}
 function importData(e){let file=e.target.files[0];if(!file)return;let r=new FileReader();r.onload=()=>{try{let d=JSON.parse(r.result);if(!Array.isArray(d.wagons)||!Array.isArray(d.boxes))throw Error();data=d;persist();render();alert("Sicherung wurde geladen.")}catch(err){alert("Die Datei ist keine gültige Wagen-Sicherung.")}};r.readAsText(file);e.target.value=""}
-render();setView("grid");
+render();setView("grid");maybeShowBackupReminder();
 </script></body></html>
