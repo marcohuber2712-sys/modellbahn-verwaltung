@@ -154,6 +154,18 @@ function cleanCategories(list,wagons){
  (Array.isArray(wagons)?wagons:[]).forEach(w=>add(w&&w.category));
  return result;
 }
+function restoreMissingPhotos(source){
+ // Die mitgelieferte Sicherung enthält die Originalfotos der 79 Ausgangswagen.
+ // Falls eine frühere IndexedDB-Migration Fotos ausgelassen hat, werden nur
+ // leere Fotofelder anhand der unveränderten Wagen-ID wiederhergestellt.
+ const seedById=new Map(initial.filter(w=>w&&w.photo).map(w=>[String(w.id),w.photo]));
+ if(source&&Array.isArray(source.wagons)){
+  source.wagons.forEach(w=>{
+   if(w&&(!w.photo||typeof w.photo!=="string")&&seedById.has(String(w.id)))w.photo=seedById.get(String(w.id));
+  });
+ }
+ return source;
+}
 function normalizeData(source){
  const d=source&&typeof source==="object"?source:{};
  const wagons=Array.isArray(d.wagons)?d.wagons.filter(w=>w&&typeof w==="object"):[];
@@ -175,6 +187,9 @@ async function initializeData(){
   db=await openInventoryDB();
   let saved=await readInventory();
   if(saved&&Array.isArray(saved.wagons)){
+   // Fehlende Bilder aus der eingebetteten Original-Sicherung ergänzen,
+   // bevor der aktuelle IndexedDB-Bestand erneut gespeichert wird.
+   restoreMissingPhotos(saved);
    data=normalizeData(saved);
   }else{
    let legacy=null;
