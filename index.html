@@ -23,6 +23,7 @@ button.primary{background:var(--accent);color:white}button.active{background:var
 input,select,textarea{width:100%;border:1px solid #d6dee5;border-radius:9px;padding:10px 11px;background:white;color:var(--ink);font:14px system-ui;min-width:0}
 .toolbar input{flex:2;min-width:180px}.toolbar select{flex:1;min-width:135px}
 h2{font-size:18px;margin:0 0 12px}.muted{color:var(--muted)}.small{font-size:12px}
+.category-pages{display:flex;gap:7px;flex-wrap:wrap;margin:0 0 15px}.category-pages button{padding:8px 12px}.category-pages button.active{background:var(--ink);color:white}.category-pages .catcount{opacity:.7;font-size:11px;margin-left:4px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(245px,1fr));gap:14px}.category-heading{grid-column:1/-1;margin:8px 0 -2px;padding-bottom:7px;border-bottom:1px solid var(--line)}
 .card{overflow:hidden}.photo{width:100%;height:150px;object-fit:contain;background:#e9edf0;display:block}
 .cardbody{padding:13px}.cardtop{display:flex;justify-content:space-between;gap:8px;align-items:start}
@@ -59,6 +60,7 @@ body::before, body::after { content: none !important; display: none !important; 
 <select id="categoryFilter" onchange="render()"><option value="">Alle Kategorien</option></select>
 <button id="gridBtn" class="active" onclick="setView('grid')">Kacheln</button><button id="tableBtn" onclick="setView('table')">Tabelle</button><button onclick="toggleCategoryManager()">Kategorien verwalten</button>
 </div></div>
+<div id="categoryPages" class="category-pages" aria-label="Wagenkategorien"></div>
 <div id="categoryManager" class="panel hidden"><h2>Wagenkategorien verwalten</h2><p class="muted small">Lege eigene Kategorien an, die anschließend beim Hinzufügen und Bearbeiten von Wagen auswählbar sind.</p><div class="toolbar"><input id="newCategory" placeholder="Neue Kategorie, z. B. Gedeckter Güterwagen" onkeydown="if(event.key==='Enter'){event.preventDefault();addCategory()}"><button class="primary" onclick="addCategory()">Kategorie hinzufügen</button></div><div id="categoryList" class="actions" style="margin-top:12px"></div></div><div id="gridView" class="grid"></div>
 <div id="tableView" class="panel tablewrap hidden"><table><thead><tr><th>Bild</th><th>Kategorie / Bauart</th><th>Hersteller</th><th>Wagennummer</th><th>Bahngesellschaft</th><th>Standort</th><th>Aktion</th></tr></thead><tbody id="tableBody"></tbody></table></div>
 <div id="empty" class="panel muted hidden">Keine passenden Wagen gefunden.</div>
@@ -90,6 +92,7 @@ const legacyPhotoFallback={"11":"data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQAB
 let data;
 let db=null;
 let view="grid";
+let categoryPage="";
 const DB_NAME="modellbahnWagenDB";
 const DB_VERSION=1;
 const STORE_NAME="inventory";
@@ -260,27 +263,43 @@ function populateLocations(){
  if(locs().includes(addSelected))add.value=addSelected;
  if(locs().includes(selected))filter.value=selected;
 }
-function render(){
- populateLocations();
- const q=document.getElementById("search").value.toLowerCase(),l=document.getElementById("location").value;
+ function render(){
+  populateLocations();
+  const q=document.getElementById("search").value.trim().toLocaleLowerCase("de"),l=document.getElementById("location").value;
   const mf=document.getElementById("manufacturer"),oldManufacturer=mf.value;
   const manufacturers=manufacturerNames();
   refreshManufacturerOptions();
   mf.innerHTML='<option value="">Alle Hersteller</option>'+manufacturers.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join("");
   mf.value=manufacturers.includes(oldManufacturer)?oldManufacturer:"";
   const m=mf.value;
- const cats=categories();
- const cf=document.getElementById("categoryFilter");const old=cf.value;cf.innerHTML='<option value="">Alle Kategorien</option>'+cats.map(x=>`<option>${esc(x)}</option>`).join("");cf.value=cats.includes(old)?old:"";
- const filtered=data.wagons.filter(w=>(!q||[w.category,w.type,w.number,w.manufacturer,w.railway,w.notes].join(" ").toLowerCase().includes(q))&&(!m||w.manufacturer===m)&&(!l||w.location===l)&&(!cf.value||(w.category||"Sonstige")===cf.value));
- document.getElementById("totalCount").textContent=data.wagons.length;
- document.getElementById("boxCount").textContent=data.boxes.filter(x=>x!=="Auf der Anlage").length;
- document.getElementById("layoutCount").textContent=data.wagons.filter(w=>w.location==="Auf der Anlage").length;
- document.getElementById("empty").classList.toggle("hidden",filtered.length>0);
- const cardHtml=w=>`<article class="card"><img class="photo" src="${w.photo||""}" alt="Eigenes Foto von ${esc(w.type)}" loading="lazy" decoding="async"><div class="cardbody"><div class="cardtop"><h3>${esc(w.category||"Sonstige")}</h3><span class="pill">${esc(w.location)}</span></div><div class="meta">${esc(w.manufacturer)} · ${esc(w.railway||"Bahngesellschaft nicht angegeben")}</div><div class="details"><div><b>Bauart:</b> ${esc(w.type||"–")}</div><div><b>Wagennummer:</b> ${esc(w.number||"–")}</div>${w.notes?`<div><b>Notiz:</b> ${esc(w.notes)}</div>`:""}</div><div class="actions"><button onclick="editWagon(${w.id})">Bearbeiten / verschieben</button><button onclick="removeWagon(${w.id})">Entfernen</button></div></div></article>`;
- document.getElementById("gridView").innerHTML=[...new Set(filtered.map(w=>w.category||"Sonstige"))].sort().map(cat=>`<h2 class="category-heading">${esc(cat)}</h2>${filtered.filter(w=>(w.category||"Sonstige")===cat).map(cardHtml).join("")}`).join("");
- document.getElementById("tableBody").innerHTML=filtered.map(w=>`<tr><td><img class="thumb" src="${w.photo||""}" loading="lazy" decoding="async" alt="Eigenes Foto"></td><td><b>${esc(w.category||"Sonstige")}</b><br><span class="muted">${esc(w.type)}</span></td><td>${esc(w.manufacturer)}</td><td>${esc(w.number)}</td><td>${esc(w.railway)}</td><td>${esc(w.location)}</td><td><button onclick="editWagon(${w.id})">Bearbeiten</button></td></tr>`).join("");
- renderBoxes();
-}
+  const cats=categories();
+  const cf=document.getElementById("categoryFilter"),old=cf.value;
+  cf.innerHTML='<option value="">Alle Kategorien</option>'+cats.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join("");
+  cf.value=cats.includes(old)?old:"";
+  if(categoryPage&&!cats.includes(categoryPage))categoryPage="";
+  const categoryNav=document.getElementById("categoryPages");
+  const allButton=`<button class="${categoryPage===""?"active":""}" onclick="setCategoryPage('')">Alle Wagen <span class="catcount">${data.wagons.length}</span></button>`;
+  categoryNav.innerHTML=allButton+cats.map(cat=>{const n=data.wagons.filter(w=>(w.category||"Sonstige")===cat).length;return `<button class="${categoryPage===cat?"active":""}" onclick="setCategoryPage('${esc(cat).replace(/\'/g,"\\'")}')">${esc(cat)} <span class="catcount">${n}</span></button>`}).join("");
+  // Die Suche und alle Filter laufen über den kompletten Datenbestand; angezeigt wird nur die passende Kategorie-/Filterauswahl.
+  const filtered=data.wagons.filter(w=>(!q||[w.category,w.type,w.number,w.manufacturer,w.railway,w.notes,w.location].join(" ").toLocaleLowerCase("de").includes(q))&&(!m||w.manufacturer===m)&&(!l||w.location===l)&&(!cf.value||(w.category||"Sonstige")===cf.value)&&(!categoryPage||(w.category||"Sonstige")===categoryPage));
+  document.getElementById("totalCount").textContent=data.wagons.length;
+  document.getElementById("boxCount").textContent=data.boxes.filter(x=>x!=="Auf der Anlage").length;
+  document.getElementById("layoutCount").textContent=data.wagons.filter(w=>w.location==="Auf der Anlage").length;
+  document.getElementById("empty").classList.toggle("hidden",filtered.length>0);
+  const cardHtml=w=>`<article class="card"><img class="photo lazy-photo" data-src="${esc(w.photo||"")}" alt="Eigenes Foto von ${esc(w.type)}" loading="lazy"><div class="cardbody"><div class="cardtop"><h3>${esc(w.category||"Sonstige")}</h3><span class="pill">${esc(w.location)}</span></div><div class="meta">${esc(w.manufacturer)} · ${esc(w.railway||"Bahngesellschaft nicht angegeben")}</div><div class="details"><div><b>Bauart:</b> ${esc(w.type||"–")}</div><div><b>Wagennummer:</b> ${esc(w.number||"–")}</div>${w.notes?`<div><b>Notiz:</b> ${esc(w.notes)}</div>`:""}</div><div class="actions"><button onclick="editWagon(${w.id})">Bearbeiten / verschieben</button><button onclick="removeWagon(${w.id})">Entfernen</button></div></div></article>`;
+  document.getElementById("gridView").innerHTML=filtered.map(cardHtml).join("");
+  document.getElementById("tableBody").innerHTML=filtered.map(w=>`<tr><td><img class="thumb lazy-photo" data-src="${esc(w.photo||"")}" alt="Foto ${esc(w.type)}" loading="lazy"></td><td><b>${esc(w.category||"Sonstige")}</b><br><span class="muted">${esc(w.type)}</span></td><td>${esc(w.manufacturer)}</td><td>${esc(w.number)}</td><td>${esc(w.railway)}</td><td>${esc(w.location)}</td><td><button onclick="editWagon(${w.id})">Bearbeiten</button></td></tr>`).join("");
+  loadVisiblePhotos();
+  renderBoxes();
+ }
+ function setCategoryPage(name){categoryPage=name||"";render()}
+ function loadVisiblePhotos(){
+  const images=[...document.querySelectorAll("img.lazy-photo[data-src]")];
+  if(!("IntersectionObserver" in window)){images.forEach(img=>{img.src=img.dataset.src;img.removeAttribute("data-src")});return}
+  if(!window.wagonPhotoObserver){window.wagonPhotoObserver=new IntersectionObserver(entries=>entries.forEach(entry=>{if(entry.isIntersecting){const img=entry.target;img.src=img.dataset.src;img.removeAttribute("data-src");window.wagonPhotoObserver.unobserve(img)}}),{rootMargin:"250px"})}
+  images.forEach(img=>window.wagonPhotoObserver.observe(img));
+ }
+
 function setView(v){view=v;document.getElementById("gridView").classList.toggle("hidden",v!=="grid");document.getElementById("tableView").classList.toggle("hidden",v!=="table");document.getElementById("gridBtn").classList.toggle("active",v==="grid");document.getElementById("tableBtn").classList.toggle("active",v==="table")}
 function showTab(tab,btn){["catalog","storage","add"].forEach(x=>document.getElementById(x).classList.toggle("hidden",x!==tab));document.querySelectorAll(".tabs button").forEach(b=>b.classList.toggle("active",b.dataset.tab===tab));if(tab==="storage")renderBoxes();if(tab==="add")populateLocations()}
 function renderBoxes(){const all=locs();document.getElementById("boxList").innerHTML=all.map(name=>{let ws=data.wagons.filter(w=>w.location===name);return `<div class="boxitem"><b>${esc(name)}</b><div class="count">${ws.length}</div><div class="small muted">Wagen an diesem Standort</div>${ws.slice(0,5).map(w=>`<div class="small">• ${esc(w.type)} – ${esc(w.number||"ohne Nummer")}</div>`).join("")}${ws.length>5?`<div class="small muted">und ${ws.length-5} weitere …</div>`:""}${name!=="Auf der Anlage"?`<div class="actions"><button onclick="renameBox('${esc(name)}')">Umbenennen</button><button onclick="deleteBox('${esc(name)}')">Löschen</button></div>`:""}</div>`}).join("")}
