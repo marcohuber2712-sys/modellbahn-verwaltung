@@ -54,7 +54,7 @@ body::before, body::after { content: none !important; display: none !important; 
 <section id="catalog">
 <div class="panel"><div class="toolbar">
 <input id="search" placeholder="Suchen: Wagennummer, Bauart, Hersteller …" oninput="render()">
-<select id="manufacturer" onchange="render()"><option value="">Alle Hersteller</option><option>Roco</option><option>Märklin</option><option>Piko</option><option>Liliput</option><option>Trix</option><option>Rivarossi</option></select>
+<select id="manufacturer" onchange="render()"><option value="">Alle Hersteller</option><option>Roco</option><option>Märklin</option><option>Piko</option><option>Liliput</option></select>
 <select id="location" onchange="render()"><option value="">Alle Standorte</option></select>
 <select id="categoryFilter" onchange="render()"><option value="">Alle Kategorien</option></select>
 <button id="gridBtn" class="active" onclick="setView('grid')">Kacheln</button><button id="tableBtn" onclick="setView('table')">Tabelle</button><button onclick="toggleCategoryManager()">Kategorien verwalten</button>
@@ -93,7 +93,7 @@ let view="grid";
 const DB_NAME="modellbahnWagenDB";
 const DB_VERSION=1;
 const STORE_NAME="inventory";
-const MANUFACTURER_BASE=["Roco","Märklin","Piko","Liliput","Trix","Rivarossi"];
+const MANUFACTURER_BASE=["Roco","Märklin","Piko","Liliput","Trix"];
 let persistErrorShown=false;
 
 function openInventoryDB(){
@@ -204,9 +204,8 @@ async function initializeData(){
    }
    // Erst nach erfolgreichem Commit gilt die Migration als abgeschlossen. localStorage
    // bleibt absichtlich unangetastet, damit eine Rückfallkopie erhalten bleibt.
-   await writeInventory(data);
   }
-  // Normalisierte Daten ebenfalls dauerhaft ablegen.
+  // Normalisierte Daten genau einmal dauerhaft ablegen.
   await writeInventory(data);
  }catch(err){
   console.error("IndexedDB-Initialisierung fehlgeschlagen",err);
@@ -225,8 +224,10 @@ async function initializeData(){
 }
 function persist(){
  if(!db)return Promise.resolve(false);
- const snapshot=JSON.parse(JSON.stringify(data));
- return writeInventory(snapshot).then(()=>true).catch(err=>{
+ // Kein JSON.stringify/JSON.parse-Klon: Bei vielen Wagenfotos würde dadurch
+ // eine zweite, sehr große Kopie des kompletten Bestands im Arbeitsspeicher entstehen.
+ // IndexedDB erstellt beim put() selbst den benötigten strukturierten Klon.
+ return writeInventory(data).then(()=>true).catch(err=>{
   console.error("Speichern in IndexedDB fehlgeschlagen",err);
   if(!persistErrorShown){persistErrorShown=true;alert("Die Änderungen konnten nicht dauerhaft gespeichert werden. Bitte sofort über „Daten sichern“ eine Sicherung herunterladen.")}
   return false;
@@ -298,7 +299,28 @@ async function updateWagon(e,id){e.preventDefault();let f=e.target,w=data.wagons
 function closeModal(){document.getElementById("modal").classList.add("hidden")}
 function removeWagon(id){if(confirm("Diesen Wagen aus dem Bestand entfernen?")){data.wagons=data.wagons.filter(w=>w.id!==id);persist();render()}}
 function readPhoto(file){return new Promise((resolve,reject)=>{const r=new FileReader();r.onerror=()=>reject(r.error||new Error("Foto konnte nicht gelesen werden."));r.onload=()=>resolve(r.result);r.readAsDataURL(file)})}
-async function saveWagon(e){e.preventDefault();let f=e.target,photo=f.photo.files[0]?await readPhoto(f.photo.files[0]):"";data.wagons.push({id:Math.max(0,...data.wagons.map(w=>w.id))+1,manufacturer:f.manufacturer.value,category:(f.category.value||"Sonstige").trim()||"Sonstige",type:f.type.value,number:f.number.value,railway:f.railway.value,location:f.location.value,notes:f.notes.value,photo});persist();refreshCategoryOptions();renderCategoryList();f.reset();render();showTab("catalog",document.querySelector('[data-tab="catalog"]'))}
+async function saveWagon(e){
+ e.preventDefault();
+ const f=e.target,submit=f.querySelector('button[type="submit"]');
+ if(submit.disabled)return;
+ submit.disabled=true;submit.textContent="Wird gespeichert …";
+ let wagon=null;
+ try{
+  const photo=f.photo.files[0]?await readPhoto(f.photo.files[0]):"";
+  wagon={id:Math.max(0,...data.wagons.map(w=>Number(w.id)||0))+1,manufacturer:f.manufacturer.value,category:(f.category.value||"Sonstige").trim()||"Sonstige",type:f.type.value,number:f.number.value,railway:f.railway.value,location:f.location.value,notes:f.notes.value,photo};
+  data.wagons.push(wagon);
+  const saved=await persist();
+  if(!saved){data.wagons=data.wagons.filter(w=>w!==wagon);render();return;}
+  refreshCategoryOptions();renderCategoryList();f.reset();render();showTab("catalog",document.querySelector('[data-tab="catalog"]'));
+ }catch(err){
+  if(wagon)data.wagons=data.wagons.filter(w=>w!==wagon);
+  console.error("Neuer Wagen konnte nicht gespeichert werden",err);
+  alert("Der neue Wagen konnte nicht gespeichert werden. Deine bisherigen Wagen wurden nicht verändert.");
+  render();
+ }finally{
+  submit.disabled=false;submit.textContent="Wagen speichern";
+ }
+}
 function exportData(){
  const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"}),a=document.createElement("a"),url=URL.createObjectURL(blob);
  const d=new Date(),stamp=[d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");
