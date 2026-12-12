@@ -54,7 +54,7 @@ body::before, body::after { content: none !important; display: none !important; 
 <section id="catalog">
 <div class="panel"><div class="toolbar">
 <input id="search" placeholder="Suchen: Wagennummer, Bauart, Hersteller …" oninput="render()">
-<select id="manufacturer" onchange="render()"><option value="">Alle Hersteller</option><option>Roco</option><option>Märklin</option><option>Piko</option><option>Liliput</option></select>
+<select id="manufacturer" onchange="render()"><option value="">Alle Hersteller</option><option>Roco</option><option>Märklin</option><option>Piko</option><option>Liliput</option><option>Trix</option><option>Rivarossi</option></select>
 <select id="location" onchange="render()"><option value="">Alle Standorte</option></select>
 <select id="categoryFilter" onchange="render()"><option value="">Alle Kategorien</option></select>
 <button id="gridBtn" class="active" onclick="setView('grid')">Kacheln</button><button id="tableBtn" onclick="setView('table')">Tabelle</button><button onclick="toggleCategoryManager()">Kategorien verwalten</button>
@@ -93,7 +93,7 @@ let view="grid";
 const DB_NAME="modellbahnWagenDB";
 const DB_VERSION=1;
 const STORE_NAME="inventory";
-const MANUFACTURER_BASE=["Roco","Märklin","Piko","Liliput","Trix"];
+const MANUFACTURER_BASE=["Roco","Märklin","Piko","Liliput","Trix","Rivarossi"];
 let persistErrorShown=false;
 
 function openInventoryDB(){
