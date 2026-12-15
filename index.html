@@ -414,15 +414,35 @@ async function saveWagon(e){
 async function exportData(){
  try{
   const out={wagons:[],boxes:data.boxes,categories:data.categories};
+  const button=document.querySelector('button[onclick="exportData()"]');
+  if(button){button.disabled=true;button.textContent="Sicherung wird erstellt …";}
   for(const item of data.wagons){
    const w={...item};w.photo=await readPhoto(w.id);out.wagons.push(w);
   }
-  const blob=new Blob([JSON.stringify(out,null,2)],{type:"application/json"}),a=document.createElement("a"),url=URL.createObjectURL(blob);
+  // Compact JSON keeps the backup smaller and reduces memory pressure on mobile Safari.
+  const blob=new Blob([JSON.stringify(out)],{type:"application/json"});
   const d=new Date(),stamp=[d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");
-  a.href=url;a.download=`modellbahn-wagen-sicherung-${stamp}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);
+  const filename=`modellbahn-wagen-sicherung-${stamp}.json`;
+  // Do not trigger a synthetic download after the async work. iOS Safari may block it
+  // because the original user gesture has expired. Show a real link for the user to tap.
+  const old=document.getElementById("backupDownloadPanel");
+  if(old){if(old.dataset.objectUrl)URL.revokeObjectURL(old.dataset.objectUrl);old.remove();}
+  const url=URL.createObjectURL(blob),panel=document.createElement("div");
+  panel.id="backupDownloadPanel";panel.dataset.objectUrl=url;
+  panel.style.cssText="position:relative;z-index:9999;max-width:1180px;margin:16px auto;padding:18px;border:2px solid #3b82f6;border-radius:12px;background:#eff6ff;color:#172554;text-align:center";
+  const title=document.createElement("div");title.textContent=`Sicherung ist bereit (${data.wagons.length} Wagen).`;title.style.cssText="font-weight:700;margin-bottom:10px";
+  const link=document.createElement("a");link.href=url;link.download=filename;link.textContent="Sicherung jetzt herunterladen";
+  link.style.cssText="display:inline-block;padding:12px 18px;border-radius:9px;background:#2563eb;color:white;font-weight:700;text-decoration:none";
+  link.addEventListener("click",()=>{setTimeout(()=>{try{URL.revokeObjectURL(url)}catch(e){}},60000)},{once:true});
+  const hint=document.createElement("div");hint.textContent="Tippe auf den blauen Knopf, um die JSON-Datei in Safari zu speichern.";hint.style.cssText="margin-top:10px;font-size:13px";
+  panel.append(title,link,hint);
+  const header=document.querySelector("header");
+  if(header&&header.parentNode)header.parentNode.insertBefore(panel,header.nextSibling);else document.body.prepend(panel);
+  panel.scrollIntoView({behavior:"smooth",block:"center"});
   try{localStorage.setItem("modellbahnLastExternalBackup",String(Date.now()));localStorage.removeItem("modellbahnBackupSnooze")}catch(e){}
   const reminder=document.getElementById("backupReminder");if(reminder)reminder.classList.add("hidden");
  }catch(err){console.error("Sicherung fehlgeschlagen",err);alert("Die Sicherung konnte nicht erstellt werden. Bitte versuche es auf einem Gerät mit mehr freiem Speicher.")}
+ finally{const button=document.querySelector('button[onclick="exportData()"]');if(button){button.disabled=false;button.textContent="Daten sichern";}}
 }
 async function importData(e){
  const file=e.target.files[0];if(!file)return;
