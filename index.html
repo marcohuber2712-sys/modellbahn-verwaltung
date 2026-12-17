@@ -43,7 +43,7 @@ html, body { background-color: #f3f5f7 !important; background-image: none !impor
 body::before, body::after { content: none !important; display: none !important; background: none !important; }
 </style></head>
 <body>
-<header><div class="head"><div><h1>🚂 Meine Modellbahn</h1><div class="sub">Wagenkatalog & Bestandsverwaltung</div></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="ghost" onclick="exportData()">Daten sichern</button><button class="ghost" onclick="document.getElementById('importFile').click()">Sicherung laden</button><input id="importFile" type="file" accept=".json,application/json" hidden onchange="importData(event)"></div></div></header>
+<header><div class="head"><div><h1>🚂 Meine Modellbahn</h1><div class="sub">Wagenkatalog & Bestandsverwaltung</div></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="ghost" onclick="exportData()">Daten sichern</button><button class="ghost" onclick="document.getElementById('importFile').click()">Sicherung laden</button><input id="importFile" type="file" accept=".json,application/json" multiple hidden onchange="importData(event)"></div></div></header>
 <div id="backupReminder" class="panel hidden" style="max-width:1180px;margin:12px auto;padding:14px 18px;border:1px solid #d6a84b;background:#fff9e9"><div style="display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap"><div><b>🔔 Zeit für eine Sicherung</b><div class="small muted">Bitte lade eine Sicherungsdatei herunter und bewahre sie außerhalb dieses Geräts auf.</div></div><div style="display:flex;gap:8px"><button class="primary" onclick="exportData()">Jetzt sichern</button><button class="ghost" onclick="snoozeBackupReminder()">Später erinnern</button></div></div></div>
 <main>
 <section class="stats"><div class="stat"><b id="totalCount">3</b><span>Wagen insgesamt</span></div><div class="stat"><b id="boxCount">1</b><span>Kisten / Standorte</span></div><div class="stat"><b id="layoutCount">0</b><span>Auf der Anlage</span></div></section>
@@ -411,77 +411,105 @@ async function saveWagon(e){
   submit.disabled=false;submit.textContent="Wagen speichern";
  }
 }
-async function exportData(){
+let backupExportState=null;
+const BACKUP_PART_SIZE=100;
+function clearBackupPanel(){
+ const old=document.getElementById("backupDownloadPanel");
+ if(old){if(old.dataset.objectUrl){try{URL.revokeObjectURL(old.dataset.objectUrl)}catch(e){}}old.remove();}
+}
+async function prepareBackupPart(){
+ const state=backupExportState;if(!state)return;
+ clearBackupPanel();
+ const from=state.nextIndex,to=Math.min(from+BACKUP_PART_SIZE,state.wagons.length);
  const button=document.querySelector('button[onclick="exportData()"]');
- let panel=null, url=null;
  try{
-  if(!db)throw new Error("Die Datenbank ist noch nicht bereit.");
-  if(button){button.disabled=true;button.textContent="Sicherung wird vorbereitet …";}
-  const total=data.wagons.length;
-  const parts=['{"wagons":['];
-  for(let i=0;i<total;i++){
-   const item=data.wagons[i];
-   const photo=await readPhoto(item.id);
-   const wagon={...item,photo};
-   parts.push((i?",":"")+JSON.stringify(wagon));
-   // Freigeben der temporären Referenzen und Safari Zeit zum Aktualisieren der Anzeige geben.
-   if(button && (i%5===0 || i===total-1)){
-    button.textContent=`Sicherung: ${i+1} von ${total} Wagen …`;
+  if(button){button.disabled=true;button.textContent=`Sicherung: Teil ${Math.floor(from/BACKUP_PART_SIZE)+1} …`;}
+  const wagons=[];
+  for(let i=from;i<to;i++){
+   const item=state.wagons[i];
+   wagons.push({...item,photo:await readPhoto(item.id)});
+   if(button && ((i-from)%3===0 || i===to-1)){
+    button.textContent=`Sicherung: Wagen ${i+1} von ${state.wagons.length} …`;
     await new Promise(resolve=>setTimeout(resolve,0));
    }
   }
-  parts.push('],"boxes":',JSON.stringify(data.boxes||[]),',"categories":',JSON.stringify(data.categories||[]),'}');
-  if(button)button.textContent="Datei wird fertiggestellt …";
-  const blob=new Blob(parts,{type:"application/json"});
-  parts.length=0;
+  const part=Math.floor(from/BACKUP_PART_SIZE)+1;
+  const payload={backupFormat:"modellbahn-multipart-v1",part,totalParts:state.totalParts,totalWagons:state.wagons.length,boxes:state.boxes,categories:state.categories,wagons};
+  const blob=new Blob([JSON.stringify(payload)],{type:"application/json"});
   const d=new Date(),stamp=[d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");
-  const filename=`modellbahn-wagen-sicherung-${stamp}.json`;
-  const old=document.getElementById("backupDownloadPanel");
-  if(old){if(old.dataset.objectUrl)URL.revokeObjectURL(old.dataset.objectUrl);old.remove();}
-  url=URL.createObjectURL(blob);
-  panel=document.createElement("div");
-  panel.id="backupDownloadPanel";panel.dataset.objectUrl=url;
+  const filename=`modellbahn-sicherung-${stamp}-teil-${String(part).padStart(2,"0")}-von-${String(state.totalParts).padStart(2,"0")}.json`;
+  const url=URL.createObjectURL(blob);state.currentUrl=url;state.currentPart=part;state.nextIndex=to;state.downloaded=false;
+  const panel=document.createElement("div");panel.id="backupDownloadPanel";panel.dataset.objectUrl=url;
   panel.style.cssText="position:relative;z-index:9999;max-width:1180px;margin:16px auto;padding:18px;border:2px solid #3b82f6;border-radius:12px;background:#eff6ff;color:#172554;text-align:center";
-  const title=document.createElement("div");
-  title.textContent=`Sicherung ist bereit (${total} Wagen).`;
-  title.style.cssText="font-weight:700;margin-bottom:10px";
-  const link=document.createElement("a");
-  link.href=url;link.download=filename;link.textContent="Sicherung jetzt herunterladen";
+  const title=document.createElement("div");title.textContent=`Teil ${part} von ${state.totalParts} ist bereit (${wagons.length} Wagen).`;title.style.cssText="font-weight:700;margin-bottom:10px";
+  const link=document.createElement("a");link.href=url;link.download=filename;link.textContent=`Teil ${part} herunterladen`;
   link.style.cssText="display:inline-block;padding:12px 18px;border-radius:9px;background:#2563eb;color:white;font-weight:700;text-decoration:none";
-  link.addEventListener("click",()=>{setTimeout(()=>{try{URL.revokeObjectURL(url)}catch(e){}},120000)},{once:true});
-  const hint=document.createElement("div");
-  hint.textContent="Tippe auf den blauen Knopf, um die JSON-Datei in Safari zu speichern.";
-  hint.style.cssText="margin-top:10px;font-size:13px";
-  panel.append(title,link,hint);
-  const header=document.querySelector("header");
-  if(header&&header.parentNode)header.parentNode.insertBefore(panel,header.nextSibling);else document.body.prepend(panel);
+  const hint=document.createElement("div");hint.textContent="Nach dem Speichern der Datei kannst du den nächsten Teil vorbereiten.";hint.style.cssText="margin-top:10px;font-size:13px";
+  const next=document.createElement("button");next.type="button";next.textContent=to<state.wagons.length?`Weiter mit Teil ${part+1}`:"Sicherung abschließen";next.disabled=true;next.style.cssText="display:block;margin:12px auto 0;padding:11px 16px;border-radius:9px;background:#172b3b;color:white;font-weight:700;opacity:.55";
+  link.addEventListener("click",()=>{state.downloaded=true;next.disabled=false;next.style.opacity="1";},{once:true});
+  next.addEventListener("click",async()=>{
+   if(!state.downloaded)return;
+   if(state.nextIndex>=state.wagons.length){backupExportState=null;clearBackupPanel();const done=document.createElement("div");done.id="backupDownloadPanel";done.style.cssText=panel.style.cssText;done.textContent=`Alle ${state.wagons.length} Wagen wurden in ${state.totalParts} Sicherungsdateien aufgeteilt. Bitte bewahre alle Teile zusammen auf.`;document.querySelector("header").after(done);return;}
+   await prepareBackupPart();
+  });
+  panel.append(title,link,hint,next);
+  const header=document.querySelector("header");if(header)header.after(panel);else document.body.prepend(panel);
   panel.scrollIntoView({behavior:"smooth",block:"center"});
-  try{localStorage.setItem("modellbahnLastExternalBackup",String(Date.now()));localStorage.removeItem("modellbahnBackupSnooze")}catch(e){}
-  const reminder=document.getElementById("backupReminder");if(reminder)reminder.classList.add("hidden");
- }catch(err){
-  console.error("Sicherung fehlgeschlagen",err);
-  alert("Die Sicherung konnte nicht erstellt werden. Bitte lade die Seite nicht neu und lösche keine Daten. Fehler: "+(err&&err.message?err.message:"Unbekannter Fehler"));
- }finally{
-  const b=document.querySelector('button[onclick="exportData()"]');
-  if(b){b.disabled=false;b.textContent="Daten sichern";}
- }
+ }catch(err){console.error("Sicherung fehlgeschlagen",err);alert("Teil der Sicherung konnte nicht erstellt werden. Bitte lade die Seite nicht neu und lösche keine Daten. Fehler: "+(err&&err.message?err.message:"Unbekannt"));}
+ finally{if(button){button.disabled=false;button.textContent="Daten sichern";}}
 }
-async function importData(e){
- const file=e.target.files[0];if(!file)return;
+async function exportData(){
  try{
-  const text=await file.text(),d=JSON.parse(text);
-  if(!d||!Array.isArray(d.wagons)||!Array.isArray(d.boxes))throw new Error("Ungültige Sicherungsdatei");
-  const imported=normalizeData(d);
-  for(const w of imported.wagons){
-   const photo=w.photo||"";
-   delete w.photo;
-   await writePhoto(w.id,photo);
+  if(!db)throw new Error("Die Datenbank ist noch nicht bereit.");
+  backupExportState={wagons:data.wagons.map(w=>({...w})),boxes:[...(data.boxes||[])],categories:[...(data.categories||[])],nextIndex:0,totalParts:Math.ceil(data.wagons.length/BACKUP_PART_SIZE),currentUrl:null,currentPart:0,downloaded:false};
+  await prepareBackupPart();
+ }catch(err){console.error(err);alert("Die Sicherung konnte nicht gestartet werden: "+(err.message||"Unbekannter Fehler"));}
+}
+
+async function importData(e){
+ const files=Array.from(e.target.files||[]);if(!files.length)return;
+ try{
+  let imported;
+  if(files.length===1){
+   const d=JSON.parse(await files[0].text());
+   if(!d||!Array.isArray(d.wagons)||!Array.isArray(d.boxes))throw new Error("Ungültige Sicherungsdatei.");
+   if(d.backupFormat==="modellbahn-multipart-v1"){
+    if(d.totalParts!==1||d.part!==1)throw new Error("Diese Sicherung besteht aus mehreren Teilen. Bitte alle Teile gleichzeitig auswählen.");
+   }
+   imported=normalizeData(d);
+   for(const w of imported.wagons){const photo=w.photo||"";delete w.photo;await writePhoto(w.id,photo);}
+  }else{
+   // Erst die kleinen Kopfzeilen prüfen, ohne alle großen Fotodaten im Arbeitsspeicher zu halten.
+   const headers=[];
+   for(const file of files){
+    const d=JSON.parse(await file.text());
+    if(!d||d.backupFormat!=="modellbahn-multipart-v1"||!Array.isArray(d.wagons)||!Array.isArray(d.boxes))throw new Error("Bitte nur Teile einer mehrteiligen Sicherung auswählen.");
+    headers.push({file,part:d.part,totalParts:d.totalParts,totalWagons:d.totalWagons,boxes:d.boxes,categories:d.categories});
+   }
+   const total=headers[0].totalParts;
+   if(files.length!==total||headers.some(h=>h.totalParts!==total))throw new Error(`Es fehlen Sicherungsteile. Erwartet: ${total}, ausgewählt: ${files.length}.`);
+   headers.sort((a,b)=>a.part-b.part);
+   for(let i=0;i<total;i++)if(headers[i].part!==i+1)throw new Error(`Sicherungsteil ${i+1} fehlt oder ist doppelt.`);
+   const ids=new Set(),wagons=[];
+   for(let i=0;i<total;i++){
+    // Jede Datei einzeln einlesen und Fotos sofort in IndexedDB ablegen.
+    const file=headers[i].file;
+    const partData=JSON.parse(await file.text());
+    if(partData.part!==i+1)throw new Error(`Sicherungsteil ${i+1} konnte nicht gelesen werden.`);
+    for(const w of partData.wagons){
+     if(ids.has(String(w.id)))throw new Error("Ein Wagen ist doppelt in der Sicherung enthalten.");
+     ids.add(String(w.id));
+     const photo=w.photo||"";delete w.photo;await writePhoto(w.id,photo);wagons.push(w);
+    }
+   }
+   if(wagons.length!==headers[0].totalWagons)throw new Error("Die Gesamtzahl der Wagen stimmt nicht.");
+   imported=normalizeData({wagons,boxes:headers[0].boxes,categories:headers[0].categories});
   }
   const previous=data;data={...imported,wagons:imported.wagons};
-  if(!await persist()){data=previous;throw new Error("Speichern in IndexedDB fehlgeschlagen")}
+  if(!await persist()){data=previous;throw new Error("Speichern in IndexedDB fehlgeschlagen");}
   refreshCategoryOptions();renderCategoryList();render();
-  alert("Sicherung wurde geladen. Kategorien und Wagen wurden übernommen.");
- }catch(err){console.error(err);alert("Die Datei konnte nicht als gültige Wagen-Sicherung geladen werden.")}
+  alert(`Sicherung wurde geladen. ${imported.wagons.length} Wagen sowie Kategorien und Standorte wurden übernommen.`);
+ }catch(err){console.error(err);alert("Die Sicherung konnte nicht geladen werden: "+(err&&err.message?err.message:"Unbekannter Fehler"));}
  e.target.value="";
 }
 
