@@ -37,7 +37,6 @@ h2{font-size:18px;margin:0 0 12px}.muted{color:var(--muted)}.small{font-size:12p
 .modal{position:fixed;inset:0;background:#0d1b26a8;display:flex;align-items:center;justify-content:center;padding:16px;z-index:5}.dialog{width:min(650px,100%);max-height:92vh;overflow:auto;background:white;border-radius:17px;padding:20px;box-shadow:0 20px 70px #0004}.dialoghead{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
 footer{color:var(--muted);font-size:11px;text-align:center;padding:20px}
 @media(max-width:600px){.stats{gap:7px}.stat{padding:12px}.stat b{font-size:22px}.formgrid{grid-template-columns:1fr}.field.full{grid-column:auto}.head{align-items:flex-start}}
-#backupReminder{box-shadow:0 4px 16px #172b3b0d}
 /* Dezenter Hintergrundtest: kühles Blau-Grau mit weichen Lichtflächen.
    Die weißen Karten und Wagenfotos bleiben unverändert. */
 html { min-height:100%; background:#e8eef2; }
@@ -51,27 +50,26 @@ body {
   background-attachment:fixed;
 }
 #cloudPanel { background:rgba(255,255,255,.92); }
+
+#cloudAuthControls{gap:6px!important}#cloudAuthControls input{max-width:42vw;padding:9px 10px}
+.statistics-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}.statistics-grid h3{margin:8px 0 14px;font-size:16px}.statline{margin:0 0 13px}.statline-label{display:flex;justify-content:space-between;gap:12px;font-size:13px;margin-bottom:5px}.statbar{height:9px;background:#e8eef2;border-radius:20px;overflow:hidden}.statbar span{display:block;height:100%;background:linear-gradient(90deg,#176b87,#4c9ab0);border-radius:20px}
+@media(max-width:700px){.statistics-grid{grid-template-columns:1fr}#cloudAuthControls{width:100%}#cloudAuthControls input{flex:1;min-width:110px;max-width:none}}
 </style></head>
 <body>
-<header><div class="head"><div><h1>🚂 Meine Modellbahn</h1><div class="sub">Wagenkatalog & Bestandsverwaltung</div></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="ghost" onclick="exportData()">Daten sichern</button><button class="ghost" onclick="document.getElementById('importFile').click()">Sicherung laden</button><input id="importFile" type="file" accept=".json,application/json" multiple hidden onchange="importData(event)"></div></div></header>
-<section id="cloudPanel" class="panel" style="max-width:1180px;margin:12px auto;padding:14px 18px">
- <div style="display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap">
-  <div><b>☁️ Online-Katalog</b><div id="cloudStatus" class="small muted">Verbindung wird vorbereitet …</div></div>
-  <div id="cloudAuthControls" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-   <input id="cloudEmail" type="email" autocomplete="username" placeholder="Supabase-E-Mail" style="width:190px">
-   <input id="cloudPassword" type="password" autocomplete="current-password" placeholder="Passwort" style="width:160px">
+<header><div class="head"><div><h1>🚂 Meine Modellbahn</h1><div class="sub">Wagenkatalog & Bestandsverwaltung</div></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="ghost" onclick="exportData()">Daten sichern</button><button class="ghost" onclick="document.getElementById('importFile').click()">Sicherung laden</button><input id="importFile" type="file" accept=".json,application/json" multiple hidden onchange="importData(event)"><div id="cloudAuthControls" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+   <input id="cloudEmail" type="email" autocomplete="username" placeholder="Supabase-E-Mail" style="width:170px">
+   <input id="cloudPassword" type="password" autocomplete="current-password" placeholder="Passwort" style="width:145px">
    <button id="cloudLoginBtn" class="primary" type="button" onclick="cloudLogin()">Anmelden</button>
    <button id="cloudLogoutBtn" type="button" onclick="cloudLogout()" class="hidden">Abmelden</button>
-  </div>
- </div>
- <div id="cloudMessage" class="small muted" style="margin-top:8px"></div>
-</section>
-<div id="backupReminder" class="panel hidden" style="max-width:1180px;margin:12px auto;padding:14px 18px;border:1px solid #d6a84b;background:#fff9e9"><div style="display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap"><div><b>🔔 Zeit für eine Sicherung</b><div class="small muted">Bitte lade eine Sicherungsdatei herunter und bewahre sie außerhalb dieses Geräts auf.</div></div><div style="display:flex;gap:8px"><button class="primary" onclick="exportData()">Jetzt sichern</button><button class="ghost" onclick="snoozeBackupReminder()">Später erinnern</button></div></div></div>
+  </div></div></div></header>
+<div class="hidden" aria-hidden="true"><span id="cloudStatus"></span><span id="cloudMessage"></span></div>
 <main>
 <section class="stats"><div class="stat"><b id="totalCount">3</b><span>Wagen insgesamt</span></div><div class="stat"><b id="boxCount">1</b><span>Kisten / Standorte</span></div><div class="stat"><b id="layoutCount">0</b><span>Auf der Anlage</span></div></section>
 <nav class="tabs">
 <button class="active" data-tab="catalog" onclick="showTab('catalog',this)">Alle Wagen</button>
 <button data-tab="storage" onclick="showTab('storage',this)">Kisten & Standorte</button>
+<button data-tab="statistics" onclick="showTab('statistics',this)">📊 Statistiken</button>
+<button data-tab="locomotives" onclick="showTab('locomotives',this)">🚂 Lokomotiven</button>
 <button data-tab="add" onclick="showTab('add',this)">＋ Wagen hinzufügen</button>
 </nav>
 <section id="catalog">
@@ -79,7 +77,7 @@ body {
 <input id="search" placeholder="Suchen: Wagennummer, Bauart, Hersteller …" oninput="render()">
 <select id="manufacturer" onchange="render()"><option value="">Alle Hersteller</option><option>Roco</option><option>Märklin</option><option>Piko</option><option>Liliput</option></select>
 <select id="location" onchange="render()"><option value="">Alle Standorte</option></select>
-<select id="categoryFilter" onchange="render()"><option value="">Alle Kategorien</option></select>
+<button type="button" id="locomotiveShortcut" onclick="showTab('locomotives')">🚂 Lokomotiven</button>
 <button id="gridBtn" class="active" onclick="setView('grid')">Kacheln</button><button id="tableBtn" onclick="setView('table')">Tabelle</button><button onclick="toggleCategoryManager()">Kategorien verwalten</button>
 </div></div>
 <div id="categoryPages" class="category-pages" aria-label="Wagenkategorien"></div>
@@ -90,6 +88,13 @@ body {
 <section id="storage" class="hidden">
 <div class="panel"><h2>Standorte verwalten</h2><p class="muted small">Lege hier jederzeit eigene Kisten an. Wagen können zwischen Kisten und der Anlage verschoben werden.</p><div class="toolbar"><input id="newBox" placeholder="Name der neuen Kiste, z. B. Kiste 2"><button class="primary" onclick="addBox()">Kiste anlegen</button></div></div>
 <div id="boxList" class="boxlist"></div>
+</section>
+<section id="statistics" class="hidden">
+<div class="panel"><h2>📊 Bestandsstatistiken</h2><p class="muted small">Übersicht deines Wagenbestands nach Hersteller und Kategorie.</p>
+<div class="statistics-grid"><div><h3>Wagen pro Hersteller</h3><div id="manufacturerStats"></div></div><div><h3>Wagen pro Kategorie</h3><div id="categoryStats"></div></div></div></div>
+</section>
+<section id="locomotives" class="hidden">
+<div class="panel"><h2>🚂 Lokomotiven</h2><p>Hier entsteht ein eigener Bereich für deine Lokomotiven – getrennt vom Wagenbestand.</p><p class="muted small">Die Datenfelder und Funktionen legen wir erst fest, wenn du entschieden hast, welche Angaben du erfassen möchtest. Deine vorhandenen Wagen und deren Daten bleiben davon getrennt.</p></div>
 </section>
 <section id="add" class="hidden">
 <div class="panel"><h2>Neuen Wagen erfassen</h2><form id="wagonForm" onsubmit="saveWagon(event)"><div class="formgrid">
@@ -363,7 +368,7 @@ async function initializeData(){
  refreshCategoryOptions();
  render();
  setView("grid");
- maybeShowBackupReminder();
+
 }
 function persist(){
  if(!db)return Promise.resolve(false);
@@ -373,15 +378,6 @@ function persist(){
   return false;
  });
 }
-function maybeShowBackupReminder(){
- try{
-  const last=Number(localStorage.getItem('modellbahnLastExternalBackup')||0);
-  const snooze=Number(localStorage.getItem('modellbahnBackupSnooze')||0);
-  const due=Date.now()-last>7*24*60*60*1000;
-  if(due&&Date.now()>snooze)document.getElementById('backupReminder').classList.remove('hidden');
- }catch(e){}
-}
-function snoozeBackupReminder(){try{localStorage.setItem('modellbahnBackupSnooze',String(Date.now()+24*60*60*1000))}catch(e){}document.getElementById('backupReminder').classList.add('hidden')}
 function categories(){data.categories=cleanCategories(data.categories,data.wagons);return [...data.categories].sort((a,b)=>a.localeCompare(b,"de"))}
 function manufacturerNames(){return [...new Set([...MANUFACTURER_BASE,...data.wagons.map(w=>String(w.manufacturer||"").trim()).filter(Boolean)])].sort((a,b)=>a.localeCompare(b,"de"))}
 function refreshManufacturerOptions(){const add=document.querySelector('#wagonForm select[name="manufacturer"]');if(add){const old=add.value;add.innerHTML='<option value="">Bitte wählen</option>'+manufacturerNames().map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join("");add.value=manufacturerNames().includes(old)?old:""}}
@@ -410,18 +406,16 @@ function populateLocations(){
   mf.value=manufacturers.includes(oldManufacturer)?oldManufacturer:"";
   const m=mf.value;
   const cats=categories();
-  const cf=document.getElementById("categoryFilter"),old=cf.value;
-  cf.innerHTML='<option value="">Alle Kategorien</option>'+cats.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join("");
-  cf.value=cats.includes(old)?old:"";
   if(categoryPage&&!cats.includes(categoryPage))categoryPage="";
   const categoryNav=document.getElementById("categoryPages");
   const allButton=`<button class="${categoryPage===""?"active":""}" onclick="setCategoryPage('')">Alle Wagen <span class="catcount">${data.wagons.length}</span></button>`;
   categoryNav.innerHTML=allButton+cats.map(cat=>{const n=data.wagons.filter(w=>(w.category||"Sonstige")===cat).length;return `<button class="${categoryPage===cat?"active":""}" onclick="setCategoryPage('${esc(cat).replace(/\'/g,"\\'")}')">${esc(cat)} <span class="catcount">${n}</span></button>`}).join("");
   // Die Suche und alle Filter laufen über den kompletten Datenbestand; angezeigt wird nur die passende Kategorie-/Filterauswahl.
-  const filtered=data.wagons.filter(w=>(!q||[w.category,w.type,w.number,w.manufacturer,w.railway,w.notes,w.location].join(" ").toLocaleLowerCase("de").includes(q))&&(!m||w.manufacturer===m)&&(!l||w.location===l)&&(!cf.value||(w.category||"Sonstige")===cf.value)&&(!categoryPage||(w.category||"Sonstige")===categoryPage));
+  const filtered=data.wagons.filter(w=>(!q||[w.category,w.type,w.number,w.manufacturer,w.railway,w.notes,w.location].join(" ").toLocaleLowerCase("de").includes(q))&&(!m||w.manufacturer===m)&&(!l||w.location===l)&&(!categoryPage||(w.category||"Sonstige")===categoryPage));
   document.getElementById("totalCount").textContent=data.wagons.length;
   document.getElementById("boxCount").textContent=data.boxes.filter(x=>x!=="Auf der Anlage").length;
   document.getElementById("layoutCount").textContent=data.wagons.filter(w=>w.location==="Auf der Anlage").length;
+  renderStatistics();
   document.getElementById("empty").classList.toggle("hidden",filtered.length>0);
   const cardHtml=w=>`<article class="card"><img class="photo lazy-photo" data-photo-id="${Number(w.id)}" alt="Eigenes Foto von ${esc(w.type)}" loading="lazy"><div class="cardbody"><div class="cardtop"><h3>${esc(w.category||"Sonstige")}</h3><span class="pill">${esc(w.location)}</span></div><div class="meta">${esc(w.manufacturer)} · ${esc(w.railway||"Bahngesellschaft nicht angegeben")}</div><div class="details"><div><b>Bauart:</b> ${esc(w.type||"–")}</div><div><b>Wagennummer:</b> ${esc(w.number||"–")}</div>${w.notes?`<div><b>Notiz:</b> ${esc(w.notes)}</div>`:""}</div>${cloudUser?`<div class="actions"><button onclick="editWagon(${w.id})">Bearbeiten / verschieben</button><button onclick="removeWagon(${w.id})">Entfernen</button></div>`:""}</div></article>`;
   document.getElementById("gridView").innerHTML=filtered.map(cardHtml).join("");
@@ -451,7 +445,14 @@ function populateLocations(){
  }
 
 function setView(v){view=v;document.getElementById("gridView").classList.toggle("hidden",v!=="grid");document.getElementById("tableView").classList.toggle("hidden",v!=="table");document.getElementById("gridBtn").classList.toggle("active",v==="grid");document.getElementById("tableBtn").classList.toggle("active",v==="table")}
-function showTab(tab,btn){["catalog","storage","add"].forEach(x=>document.getElementById(x).classList.toggle("hidden",x!==tab));document.querySelectorAll(".tabs button").forEach(b=>b.classList.toggle("active",b.dataset.tab===tab));if(tab==="storage")renderBoxes();if(tab==="add")populateLocations()}
+function renderStatistics(){
+ if(!data||!Array.isArray(data.wagons))return;
+ const renderGroup=(target,counts)=>{const el=document.getElementById(target);if(!el)return;const entries=Object.entries(counts).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],"de"));const max=Math.max(1,...entries.map(x=>x[1]));el.innerHTML=entries.length?entries.map(([name,count])=>`<div class="statline"><div class="statline-label"><span>${esc(name)}</span><b>${count}</b></div><div class="statbar"><span style="width:${Math.round(count/max*100)}%"></span></div></div>`).join(""):'<p class="muted small">Noch keine Einträge vorhanden.</p>'};
+ const manufacturers={},categoriesCount={};
+ for(const w of data.wagons){const m=String(w.manufacturer||"Ohne Hersteller").trim()||"Ohne Hersteller";const c=String(w.category||"Sonstige").trim()||"Sonstige";manufacturers[m]=(manufacturers[m]||0)+1;categoriesCount[c]=(categoriesCount[c]||0)+1;}
+ renderGroup("manufacturerStats",manufacturers);renderGroup("categoryStats",categoriesCount);
+}
+function showTab(tab,btn){["catalog","storage","statistics","locomotives","add"].forEach(x=>document.getElementById(x).classList.toggle("hidden",x!==tab));document.querySelectorAll(".tabs button").forEach(b=>b.classList.toggle("active",b.dataset.tab===tab));if(tab==="storage")renderBoxes();if(tab==="add")populateLocations();if(tab==="statistics")renderStatistics()}
 function renderBoxes(){const all=locs();document.getElementById("boxList").innerHTML=all.map(name=>{let ws=data.wagons.filter(w=>w.location===name);return `<div class="boxitem"><b>${esc(name)}</b><div class="count">${ws.length}</div><div class="small muted">Wagen an diesem Standort</div>${ws.slice(0,5).map(w=>`<div class="small">• ${esc(w.type)} – ${esc(w.number||"ohne Nummer")}</div>`).join("")}${ws.length>5?`<div class="small muted">und ${ws.length-5} weitere …</div>`:""}${name!=="Auf der Anlage"?`<div class="actions"><button onclick="renameBox('${esc(name)}')">Umbenennen</button><button onclick="deleteBox('${esc(name)}')">Löschen</button></div>`:""}</div>`}).join("")}
 function addBox(){
  if(cloudReadOnly()){alert("Zum Verwalten der Kisten bitte zuerst anmelden.");return}
