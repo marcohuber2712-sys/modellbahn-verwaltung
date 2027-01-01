@@ -59,16 +59,16 @@ body {
 .loc-docs{margin-top:14px;padding:13px;border:1px solid #dce5eb;border-radius:13px;background:#f8fafb}
 .loc-doc-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
 .loc-doc-list{display:grid;gap:8px;margin:9px 0 12px}
-.loc-doc-item{display:flex;align-items:center;gap:10px;padding:10px;background:white;border:1px solid #e1e6eb;border-radius:11px;min-width:0}
-.loc-doc-icon{font-size:25px;flex:0 0 32px;text-align:center}
-.loc-doc-info{display:grid;gap:2px;flex:1;min-width:0}
-.loc-doc-info b{font-size:13px;overflow-wrap:anywhere}
-.loc-doc-info span{font-size:11px;color:var(--muted)}
-.loc-doc-open,.loc-doc-delete{min-height:42px;padding:9px 13px!important}
-.loc-doc-open{background:#176b87;color:white}
-.loc-doc-delete{background:#fbeeee;color:#8b2525}
+.loc-doc-item{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"info info" "open delete";align-items:center;gap:9px;padding:12px;background:white;border:1px solid #e1e6eb;border-radius:11px;min-width:0}
+.loc-doc-icon{display:none}
+.loc-doc-info{grid-area:info;display:grid;gap:5px;min-width:0;width:100%}
+.loc-doc-info b{font-size:14px;line-height:1.35;overflow-wrap:anywhere;word-break:normal}
+.loc-doc-info span{font-size:12px;color:var(--muted)}
+.loc-doc-open,.loc-doc-delete{min-height:44px;padding:10px 14px!important}
+.loc-doc-open{grid-area:open;background:#176b87;color:white;width:100%}
+.loc-doc-delete{grid-area:delete;background:#fbeeee;color:#8b2525;min-width:48px}
 .loc-upload-btn{width:100%;min-height:48px;background:#176b87;color:white;font-size:14px;margin-top:5px}
-@media(max-width:520px){.loc-doc-item{flex-wrap:wrap}.loc-doc-info{flex-basis:calc(100% - 45px)}.loc-doc-open{flex:1}.loc-doc-delete{min-width:48px}}
+@media(max-width:520px){.loc-doc-item{grid-template-columns:minmax(0,1fr) 52px;gap:9px}.loc-doc-info{grid-column:1/-1}.loc-doc-open{width:100%}.loc-doc-delete{min-width:52px}}
 </style></head>
 <body>
 <header><div class="head"><div><h1>🚂 Meine Modellbahn</h1><div class="sub">Wagenkatalog & Bestandsverwaltung</div></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="ghost" onclick="exportData()">Daten sichern</button><button class="ghost" onclick="document.getElementById('importFile').click()">Sicherung laden</button><input id="importFile" type="file" accept=".json,application/json" multiple hidden onchange="importData(event)"><div id="cloudAuthControls" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
