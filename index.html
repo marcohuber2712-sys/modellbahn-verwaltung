@@ -646,7 +646,27 @@ async function uploadDataUrl(bucket,path,dataUrl){const m=dataUrl.match(/^data:(
 async function saveLocomotive(e,id){e.preventDefault();if(!cloudUser)return;const f=e.target,b=f.querySelector('button[type=submit]');b.disabled=true;try{const rec={manufacturer:f.manufacturer.value.trim(),model:f.model.value.trim(),locomotive_number:f.locomotive_number.value.trim(),railway:f.railway.value.trim(),article_number:f.article_number.value.trim(),decoder:f.decoder.value.trim(),decoder_address:f.decoder_address.value?Number(f.decoder_address.value):null,sound:f.sound.value===''?null:f.sound.value==='true',purchase_date:f.purchase_date.value||null,notes:f.notes.value.trim()};let result;if(id){result=await cloudClient.from('locomotives').update(rec).eq('id',id).select().single()}else{result=await cloudClient.from('locomotives').insert(rec).select().single()}if(result.error)throw result.error;const loco=result.data;const file=f.photo.files[0];if(file){if(!['image/jpeg','image/png','image/webp'].includes(file.type))throw new Error('Bitte JPG, PNG oder WebP verwenden.');const ext=file.type==='image/png'?'png':file.type==='image/webp'?'webp':'jpg',path=`lokomotiven/${loco.id}.${ext}`,url=await fileToDataUrl(file);await uploadDataUrl(CLOUD_BUCKET,path,url);const up=await cloudClient.from('locomotives').update({photo_path:path}).eq('id',loco.id);if(up.error)throw up.error}closeLocModal();await loadLocomotives()}catch(err){console.error(err);alert('Lokomotive konnte nicht vollständig gespeichert werden: '+(err.message||err))}finally{b.disabled=false}}
 async function deleteLocomotive(id){if(!cloudUser||!confirm('Diese Lokomotive und ihre Dokumentenverweise löschen?'))return;try{const {error}=await cloudClient.from('locomotives').delete().eq('id',id);if(error)throw error;await loadLocomotives()}catch(e){alert('Löschen fehlgeschlagen: '+e.message)}}
 async function uploadLocDocument(id){if(!cloudUser)return;const input=document.createElement('input');input.type='file';input.accept='.pdf,.jpg,.jpeg,.png,.webp,.docx,application/pdf,image/jpeg,image/png,image/webp,application/vnd.openxmlformats-officedocument.wordprocessingml.document';input.onchange=async()=>{const file=input.files[0];if(!file)return;if(file.size>20*1024*1024){alert('Die Datei darf maximal 20 MB groß sein.');return}try{const safe=file.name.replace(/[^a-zA-Z0-9._-]/g,'_'),path=`${cloudUser.id}/${id}/${Date.now()}_${safe}`;const up=await cloudClient.storage.from(LOC_DOC_BUCKET).upload(path,file,{upsert:false,contentType:file.type||'application/octet-stream'});if(up.error)throw up.error;const ins=await cloudClient.from('locomotive_documents').insert({locomotive_id:id,file_name:file.name,storage_path:path,mime_type:file.type||null,file_size:file.size});if(ins.error){await cloudClient.storage.from(LOC_DOC_BUCKET).remove([path]);throw ins.error}await loadLocomotives()}catch(e){alert('Dokument konnte nicht hochgeladen werden: '+e.message)}};input.click()}
-async function openLocDocument(docId){if(!cloudUser)return;const d=Object.values(locDocuments).flat().find(x=>String(x.id)===String(docId));if(!d)return;const {data,error}=await cloudClient.storage.from(LOC_DOC_BUCKET).createSignedUrl(d.storage_path,60);if(error){alert('Dokument konnte nicht geöffnet werden: '+error.message);return}window.open(data.signedUrl,'_blank','noopener')}
+async function openLocDocument(docId){
+ if(!cloudUser){alert('Zum Öffnen der Dokumente bitte anmelden.');return}
+ const d=Object.values(locDocuments).flat().find(x=>String(x.id)===String(docId));
+ if(!d){alert('Das Dokument wurde nicht in der aktuellen Liste gefunden. Bitte den Lokomotivbereich neu laden.');return}
+ // Das leere Fenster wird direkt beim Klick geöffnet, damit Browser den später
+ // geladenen privaten Signed URL nicht als unerwünschtes Popup blockieren.
+ const viewer=window.open('about:blank','_blank');
+ if(!viewer){alert('Der Browser hat das neue Fenster blockiert. Bitte Pop-ups für diese Webseite erlauben und erneut versuchen.');return}
+ try{
+  viewer.document.title=d.file_name||'Lok-Dokument';
+  viewer.document.body.innerHTML='<p style="font:16px sans-serif;padding:24px">Dokument wird geladen …</p>';
+  const {data,error}=await cloudClient.storage.from(LOC_DOC_BUCKET).createSignedUrl(d.storage_path,300);
+  if(error)throw error;
+  if(!data?.signedUrl)throw new Error('Supabase hat keinen gültigen Dokumentenlink zurückgegeben.');
+  viewer.location.replace(data.signedUrl);
+ }catch(error){
+  try{viewer.close()}catch(_){}
+  console.error('Lok-Dokument konnte nicht geöffnet werden:',error);
+  alert('Dokument konnte nicht geöffnet werden: '+(error.message||error));
+ }
+}
 
 initializeData().then(()=>bootCloud()).catch(e=>{console.error(e);bootCloud()});
 </script></body></html>
